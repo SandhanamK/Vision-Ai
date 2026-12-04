@@ -24,8 +24,13 @@ from models.user import User
 router = APIRouter(prefix="/pricing", tags=["pricing"])
 
 PRICE_ROUTE_KEYWORDS = (
-    "pricing", "price", "prices", "plan", "plans",
-    "package", "packages", "tier", "edition", "cost", "billing",
+    "pricing", "price", "prices",
+    "plan", "plans",
+    "package", "packages",
+    "tier", "edition",
+    "cost", "billing",
+    "subscription", "subscriptions",
+    "membership", "enterprise",
 )
 
 
@@ -170,7 +175,7 @@ async def extract_real_pricing(
             prioritized = [u for u in candidate_urls if u.rstrip("/") != comp.url.rstrip("/")] + [comp.url]
 
             for target in prioritized:
-                if checked_live >= 2:
+                if checked_live >= 8:
                     break
 
                 # Quick check if URL is live (avoid burning Firecrawl credits on 404s)
