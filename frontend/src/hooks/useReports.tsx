@@ -117,6 +117,8 @@ export interface VisionAuditReport {
   version: string;
   requested_at: string;
   is_live_audit?: boolean;
+  cached?: boolean;
+  cached_at?: string;
   ttfb_ms?: number;
   status_code?: number;
   cdn_provider?: string;
@@ -242,26 +244,32 @@ export interface VisionAuditReport {
 
 export type LighthouseAuditReport = VisionAuditReport;
 
-export const useVisionReport = (url?: string, device: string = 'mobile', timestamp?: number) => {
+export const useVisionReport = (url?: string, device: string = 'mobile', forceRunCount: number = 0) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
   return useQuery({
-    queryKey: ['vision-report', url, device, timestamp, user?.id],
+    queryKey: ['vision-report', url, device, forceRunCount, user?.id],
     queryFn: async (): Promise<VisionAuditReport> => {
       const params = new URLSearchParams();
       if (url) params.append('url', url);
       params.append('device', device);
-      if (timestamp) params.append('_t', String(timestamp));
+      if (forceRunCount > 0) {
+        params.append('force', 'true');
+        params.append('_t', String(Date.now()));
+      }
 
       const endpoint = `/reports/vision?${params.toString()}`;
       const result = await fetchApi(endpoint);
-      queryClient.invalidateQueries({ queryKey: ['report-history'] });
-      queryClient.invalidateQueries({ queryKey: ['seo-history'] });
+      if (!result?.cached) {
+        queryClient.invalidateQueries({ queryKey: ['report-history'] });
+        queryClient.invalidateQueries({ queryKey: ['seo-history'] });
+        queryClient.invalidateQueries({ queryKey: ['maintenance'] });
+      }
       return result;
     },
     enabled: !!user && !!url,
-    staleTime: 0,
+    staleTime: 1000 * 60 * 30,
     retry: false,
   });
 };
@@ -284,47 +292,4 @@ export const useReportHistory = () => {
     },
     enabled: !!user,
   });
-};
-
-export const useReports = () => {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-
-  const reportsQuery = useQuery({
-    queryKey: ['reports', user?.id],
-    queryFn: async () => {
-      if (!user) return [];
-      try {
-        const response = await fetchApi('/reports');
-        return response as Report[];
-      } catch {
-        return [];
-      }
-    },
-    enabled: !!user,
-  });
-
-  const generateReport = useMutation({
-    mutationFn: async (data: { url: string; device?: string }) => {
-      return fetchApi('/reports/vision', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['reports'] });
-      queryClient.invalidateQueries({ queryKey: ['report-history'] });
-      toast.success('Live Vision Report generated!');
-    },
-    onError: (error: unknown) => {
-      toast.error((error as Error).message || 'Failed to generate report');
-    },
-  });
-
-  return {
-    reports: reportsQuery.data || [],
-    isLoading: reportsQuery.isLoading,
-    generateReport,
-    refetch: reportsQuery.refetch,
-  };
 };

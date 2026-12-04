@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -129,6 +129,10 @@ async def get_seo_overview(
         imgs_no_alt = sum(p.images_without_alt or 0 for p in pages)
         thin_pages = sum(1 for p in pages if (p.word_count or 0) < 300)
         avg_words = round(sum(p.word_count or 0 for p in pages) / total_p)
+        pages_with_schema = sum(1 for p in pages if p.schema_types and p.schema_types != "[]")
+        pages_with_og = sum(1 for p in pages if p.has_og_tags)
+        noindex_pages = sum(1 for p in pages if p.meta_robots and "noindex" in p.meta_robots.lower())
+        structured_score = latest_score.structured_data if (latest_score and latest_score.structured_data is not None) else round((pages_with_schema / total_p) * 100)
 
         # Deduplicate real finding descriptions for top suggestions
         seen_rules = set()
@@ -175,6 +179,11 @@ async def get_seo_overview(
                             "score": round(((total_p - missing_h1) / total_p) * 100),
                             "issue": f"{missing_h1} page(s) missing H1 heading" if missing_h1 else None,
                         },
+                        {
+                            "label": f"OpenGraph Social Tags ({pages_with_og}/{total_p} pages)",
+                            "score": round((pages_with_og / total_p) * 100),
+                            "issue": f"{total_p - pages_with_og} page(s) missing OpenGraph tags" if pages_with_og < total_p else None,
+                        },
                     ]
                 },
                 "technical": {
@@ -190,9 +199,14 @@ async def get_seo_overview(
                             "issue": f"{missing_canon} page(s) missing canonical tag" if missing_canon else None,
                         },
                         {
-                            "label": "Technical Crawl Score",
-                            "score": technical,
-                            "issue": None if technical >= 80 else "Resolve missing canonicals & crawl errors",
+                            "label": f"Structured Data / JSON-LD ({pages_with_schema}/{total_p} pages)",
+                            "score": structured_score,
+                            "issue": f"{total_p - pages_with_schema} page(s) missing Schema.org JSON-LD" if pages_with_schema < total_p else None,
+                        },
+                        {
+                            "label": "Indexability (No noindex blocks)",
+                            "score": round(((total_p - noindex_pages) / total_p) * 100),
+                            "issue": f"{noindex_pages} page(s) blocked by noindex" if noindex_pages else None,
                         },
                     ]
                 },
@@ -356,6 +370,12 @@ async def get_seo_scores(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    comp = (
+        await db.execute(select(Competitor).where(Competitor.id == competitor_id, Competitor.user_id == current_user.id))
+    ).scalar_one_or_none()
+    if not comp:
+        raise HTTPException(status_code=404, detail="Competitor not found")
+
     crawl_stmt = select(CrawlRun).where(CrawlRun.competitor_id == competitor_id).order_by(CrawlRun.created_at.desc()).limit(1)
     latest_crawl = (await db.execute(crawl_stmt)).scalar_one_or_none()
 
@@ -384,6 +404,12 @@ async def get_seo_findings(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    comp = (
+        await db.execute(select(Competitor).where(Competitor.id == competitor_id, Competitor.user_id == current_user.id))
+    ).scalar_one_or_none()
+    if not comp:
+        raise HTTPException(status_code=404, detail="Competitor not found")
+
     crawl_stmt = select(CrawlRun).where(CrawlRun.competitor_id == competitor_id).order_by(CrawlRun.created_at.desc()).limit(1)
     latest_crawl = (await db.execute(crawl_stmt)).scalar_one_or_none()
 

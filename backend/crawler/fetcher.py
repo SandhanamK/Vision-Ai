@@ -2,7 +2,6 @@
 import asyncio
 import time
 import httpx
-from playwright.async_api import async_playwright
 try:
     from firecrawl import FirecrawlApp
 except ImportError:
@@ -65,7 +64,12 @@ class Fetcher:
         )
 
     async def fetch_with_playwright(self, url: str) -> tuple[str, str, int]:
-        """Fetch a URL using Playwright. Returns (html, content_type, status_code)."""
+        """Fetch a URL using Playwright if installed, otherwise return empty."""
+        try:
+            from playwright.async_api import async_playwright
+        except ImportError:
+            return "", "", 0
+
         async with self._lock:
             now = time.monotonic()
             elapsed = now - self._last_request_time
@@ -117,11 +121,11 @@ class Fetcher:
             app = FirecrawlApp(api_key=settings.FIRECRAWL_API_KEY)
             
             def do_scrape():
-                return app.scrape(url, formats=['html'])
+                return app.scrape(url, formats=['rawHtml', 'html'])
                 
             response = await asyncio.to_thread(do_scrape)
             
-            html = getattr(response, 'html', '')
+            html = getattr(response, 'raw_html', None) or getattr(response, 'rawHtml', None) or getattr(response, 'html', '') or ''
 
             
             if not html:

@@ -15,6 +15,7 @@ import {
   Target,
   LogOut,
   Shield,
+  Activity,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -29,6 +30,7 @@ const navItems = [
   { icon: Package, label: 'Products', path: '/products' },
   { icon: Lightbulb, label: 'AI Insights', path: '/insights' },
   { icon: FileBarChart, label: 'Reports', path: '/reports' },
+  { icon: Activity, label: 'Site Health', path: '/maintenance' },
 ];
 
 const Sidebar = () => {
@@ -44,18 +46,10 @@ const Sidebar = () => {
       )}
     >
       {/* Logo */}
-      <Link to="/" title="View VisionAI Website" className="flex items-center gap-3 px-5 pt-7 pb-5 group">
-        <div className={cn(
-          'w-7 h-7 rounded-md bg-zinc-100 dark:bg-[#18141e] border border-[#8f6b97]/35 dark:border-[#c8a8ce]/30 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105',
-          collapsed && 'mx-auto'
-        )}>
-          <span className="text-xs font-extrabold text-[#6b4675] dark:text-[#e4cce9]">V</span>
-        </div>
-        {!collapsed && (
-          <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-white group-hover:text-[#6b4675] dark:group-hover:text-[#dfc4e5] transition-colors">
-            VisionAI
-          </span>
-        )}
+      <Link to="/" title="View VisionAI Website" className="flex items-center px-5 pt-7 pb-5 group">
+        <span className={cn("text-base font-bold tracking-tight text-zinc-900 dark:text-white group-hover:text-[#6b4675] dark:group-hover:text-[#dfc4e5] transition-colors", collapsed && "mx-auto text-sm")}>
+          {collapsed ? 'VA' : 'VisionAI'}
+        </span>
       </Link>
 
       {/* Navigation */}
@@ -98,7 +92,7 @@ const Sidebar = () => {
           {!collapsed && <span>Settings</span>}
         </Link>
 
-        {user?.email?.includes('admin') && (
+        {user?.is_admin && (
           <Link
             to="/admin"
             className={cn(
